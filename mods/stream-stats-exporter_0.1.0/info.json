@@ -1,0 +1,9 @@
+{
+  "name": "stream-stats-exporter",
+  "version": "0.1.0",
+  "title": "Stream Stats Exporter",
+  "author": "n2solid",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.0"],
+  "description": "Exporta estatisticas em tempo real para overlay de livestream."
+}

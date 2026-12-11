@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Factorio Stream Overlay</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+      overflow: hidden;
+      font-family: 'Segoe UI', Roboto, sans-serif;
+      color: #fff;
+    }
+    .hud-card {
+      position: absolute;
+      background: rgba(18, 20, 24, 0.85);
+      border: 1px solid rgba(255, 159, 28, 0.55);
+      border-radius: 10px;
+      padding: 8px 16px;
+      min-width: 130px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      user-select: none;
+    }
+    .hud-label {
+      display: block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #ffb84d;
+    }
+    .hud-value {
+      display: block;
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <script>
+    let config = { player: '', items: {} };
+    let activeMetrics = [];
+    let latestPlayers = {};
+    let activeDrag = null;
+
+    function domId(prefix, rawId) {
+      return prefix + '_' + encodeURIComponent(rawId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+
+    function getMetricDisplay(m) {
+      if (m.formatted_key && config.player && latestPlayers[config.player] && latestPlayers[config.player][m.formatted_key]) {
+        return latestPlayers[config.player][m.formatted_key];
+      }
+      if (m.formatted_value) {
+        return m.formatted_value;
+      }
+      if (m.by_player_key && config.player && latestPlayers[config.player]) {
+        return Number(latestPlayers[config.player][m.by_player_key] || 0).toLocaleString('pt-BR');
+      }
+      return Number(m.value || 0).toLocaleString('pt-BR');
+    }
+
+    async function persistLayout() {
+      try {
+        await fetch('/api/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(config)
+        });
+      } catch (e) {}
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (!activeDrag) return;
+      const newX = Math.max(0, Math.min(90, Number((activeDrag.origLeft + ((e.clientX - activeDrag.startX) / window.innerWidth) * 100).toFixed(2))));
+      const newY = Math.max(0, Math.min(90, Number((activeDrag.origTop + ((e.clientY - activeDrag.startY) / window.innerHeight) * 100).toFixed(2))));
+      config.items[activeDrag.metricId].x = newX;
+      config.items[activeDrag.metricId].y = newY;
+      activeDrag.card.style.left = newX + '%';
+      activeDrag.card.style.top = newY + '%';
+    });
+
+    window.addEventListener('mouseup', async () => {
+      if (!activeDrag) return;
+      activeDrag.card.style.cursor = 'grab';
+      activeDrag = null;
+      await persistLayout();
+    });
+
+    function ensureOverlayCard(m, idx) {
+      const st = config.items[m.id] || {
+        x: 2 + ((idx % 4) * 18),
+        y: 3 + (Math.floor(idx / 4) * 15),
+        customLabel: ''
+      };
+      const displayLabel = (st.customLabel && st.customLabel.trim()) ? st.customLabel.trim() : (m.label || m.id);
+      const idAttr = domId('obs_card', m.id);
+      let card = document.getElementById(idAttr);
+
+      if (!card) {
+        card = document.createElement('div');
+        card.id = idAttr;
+        card.dataset.id = m.id;
+        card.className = 'hud-card';
+        card.style.cursor = 'grab';
+        card.innerHTML = `
+          <span class="hud-label" data-label></span>
+          <span class="hud-value" data-val>0</span>
+        `;
+        card.addEventListener('mousedown', (e) => {
+          card.style.cursor = 'grabbing';
+          activeDrag = {
+            metricId: m.id,
+            card,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: config.items[m.id]?.x ?? st.x,
+            origTop: config.items[m.id]?.y ?? st.y
+          };
+          e.preventDefault();
+        });
+        document.body.appendChild(card);
+      }
+
+      const labelEl = card.querySelector('[data-label]');
+      if (labelEl) labelEl.textContent = displayLabel;
+
+      if (!activeDrag || activeDrag.metricId !== m.id) {
+        card.style.left = (st.x ?? 2) + '%';
+        card.style.top = (st.y ?? 3) + '%';
+      }
+
+      const valEl = card.querySelector('[data-val]');
+      if (valEl) {
+        valEl.textContent = getMetricDisplay(m);
+      }
+    }
+
+    function renderOverlay() {
+      const activeIds = new Set(activeMetrics.map(m => m.id));
+      document.querySelectorAll('.hud-card').forEach(card => {
+        if (!activeIds.has(card.dataset.id)) {
+          card.remove();
+        }
+      });
+
+      activeMetrics.forEach((m, idx) => ensureOverlayCard(m, idx));
+    }
+
+    async function tick() {
+      if (!activeDrag) {
+        try {
+          const lRes = await fetch('/api/layout?t=' + Date.now());
+          if (lRes.status === 200) {
+            const lData = await lRes.json();
+            if (lData && lData.items) config = lData;
+          }
+        } catch (e) {}
+      }
+
+      try {
+        const sRes = await fetch('/data/stream-stats.json?t=' + Date.now());
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          latestPlayers = sData.players || {};
+          activeMetrics = Array.isArray(sData.metrics) ? sData.metrics : [];
+        }
+      } catch (e) {}
+
+      renderOverlay();
+    }
+
+    setInterval(tick, 1000);
+    tick();
+  </script>
+</body>
+</html>

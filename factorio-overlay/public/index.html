@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Factorio HUD — Tela 16:9</title>
+  <style>
+    :root {
+      --bg: #0e1015;
+      --bar: #171a22;
+      --border: #2c313d;
+      --accent: #ff9f1c;
+      --text: #f1f3f5;
+      --muted: #9aa0ac;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .topbar {
+      background: var(--bar);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--accent);
+    }
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #e03131;
+    }
+    .status-dot.online {
+      background: #2f9e44;
+      box-shadow: 0 0 8px #2f9e44;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    select {
+      background: #101218;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #111;
+    }
+    .btn-secondary {
+      background: #2b303c;
+      color: var(--text);
+    }
+    .canvas-area {
+      flex: 1;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: radial-gradient(circle at center, #1b1f29 0%, #0b0d11 100%);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .stage {
+      width: 100%;
+      max-width: 1280px;
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 115px);
+      background-color: #090b0e;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      border: 2px dashed #394050;
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+    .hud-card {
+      position: absolute;
+      background: rgba(18, 20, 24, 0.92);
+      border: 1px solid rgba(255, 159, 28, 0.7);
+      border-radius: 10px;
+      padding: 8px 14px;
+      min-width: 140px;
+      cursor: grab;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    }
+    .hud-card:active {
+      cursor: grabbing;
+      border-color: #ffffff;
+    }
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .hud-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #ffb84d;
+      font-weight: 600;
+    }
+    .rename-btn {
+      background: transparent;
+      color: var(--muted);
+      padding: 0 4px;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .rename-btn:hover {
+      color: #fff;
+    }
+    .rename-input {
+      width: 100%;
+      background: #0b0d11;
+      border: 1px solid var(--accent);
+      color: #fff;
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .hud-value {
+      display: block;
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 4px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #2f9e44;
+      color: #fff;
+      padding: 9px 15px;
+      border-radius: 6px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="status-dot" id="conn-dot"></span>
+      <span>Factorio HUD — Palco 16:9</span>
+    </div>
+
+    <div class="controls">
+      <select id="player-select">
+        <option value="">Todos os jogadores (Soma/Máx)</option>
+      </select>
+      <button class="btn-primary" id="btn-copy-obs">Copiar Link do OBS</button>
+      <button class="btn-secondary" id="btn-reset">Resetar Posições</button>
+    </div>
+  </header>
+
+  <main class="canvas-area">
+    <div class="hint">
+      Ative as variáveis na janela dentro do jogo. Arraste as caixas na tela 16:9 ou clique em ✎ para renomear.
+    </div>
+    <div class="stage" id="stage"></div>
+  </main>
+
+  <div class="toast" id="toast">Salvo!</div>
+
+  <script>
+    let config = { player: '', items: {} };
+    let activeMetrics = [];
+    let latestPlayers = {};
+    let activeDrag = null;
+
+    const stageEl = document.getElementById('stage');
+    const playerSelectEl = document.getElementById('player-select');
+
+    function domId(prefix, rawId) {
+      return prefix + '_' + encodeURIComponent(rawId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1600);
+    }
+
+    async function persistLayout() {
+      try {
+        await fetch('/api/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(config)
+        });
+      } catch (e) {}
+    }
+
+    function getMetricDisplay(m) {
+      if (m.formatted_key && config.player && latestPlayers[config.player] && latestPlayers[config.player][m.formatted_key]) {
+        return latestPlayers[config.player][m.formatted_key];
+      }
+      if (m.formatted_value) {
+        return m.formatted_value;
+      }
+      if (m.by_player_key && config.player && latestPlayers[config.player]) {
+        return Number(latestPlayers[config.player][m.by_player_key] || 0).toLocaleString('pt-BR');
+      }
+      return Number(m.value || 0).toLocaleString('pt-BR');
+    }
+
+    window.addEventListener('mousemove', (e) => {
+      if (!activeDrag) return;
+      const rect = stageEl.getBoundingClientRect();
+      const dxPct = ((e.clientX - activeDrag.startX) / rect.width) * 100;
+      const dyPct = ((e.clientY - activeDrag.startY) / rect.height) * 100;
+      const newX = Math.max(0, Math.min(88, Number((activeDrag.origLeft + dxPct).toFixed(2))));
+      const newY = Math.max(0, Math.min(88, Number((activeDrag.origTop + dyPct).toFixed(2))));
+
+      config.items[activeDrag.metricId].x = newX;
+      config.items[activeDrag.metricId].y = newY;
+      activeDrag.card.style.left = newX + '%';
+      activeDrag.card.style.top = newY + '%';
+    });
+
+    window.addEventListener('mouseup', async () => {
+      if (!activeDrag) return;
+      activeDrag = null;
+      await persistLayout();
+      showToast('Posição salva');
+    });
+
+    function startRename(card, metricId, currentTitle) {
+      const headerEl = card.querySelector('.hud-header');
+      if (!headerEl || headerEl.querySelector('.rename-input')) return;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'rename-input';
+      input.value = currentTitle;
+
+      headerEl.innerHTML = '';
+      headerEl.appendChild(input);
+      input.focus();
+      input.select();
+
+      const commit = async () => {
+        const nextName = input.value.trim();
+        if (!config.items[metricId]) {
+          config.items[metricId] = { x: 2, y: 3, customLabel: '' };
+        }
+        config.items[metricId].customLabel = nextName;
+        await persistLayout();
+        renderStage();
+        showToast('Nome atualizado');
+      };
+
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commit();
+        } else if (ev.key === 'Escape') {
+          renderStage();
+        }
+      });
+
+      input.addEventListener('blur', commit);
+    }
+
+    function ensureStageCard(m, idx) {
+      if (!config.items[m.id]) {
+        config.items[m.id] = {
+          x: 2 + ((idx % 4) * 18),
+          y: 3 + (Math.floor(idx / 4) * 15),
+          customLabel: ''
+        };
+      }
+
+      const st = config.items[m.id];
+      const displayLabel = (st.customLabel && st.customLabel.trim()) ? st.customLabel.trim() : (m.label || m.id);
+      const idAttr = domId('stage_card', m.id);
+      let card = document.getElementById(idAttr);
+
+      if (!card) {
+        card = document.createElement('div');
+        card.id = idAttr;
+        card.dataset.id = m.id;
+        card.className = 'hud-card';
+        card.innerHTML = `
+          <div class="hud-header">
+            <span class="hud-label" data-label></span>
+            <button type="button" class="rename-btn" title="Renomear">✎</button>
+          </div>
+          <span class="hud-value" data-val>0</span>
+        `;
+
+        card.addEventListener('mousedown', (e) => {
+          if (e.target.closest('.rename-btn') || e.target.closest('.rename-input')) return;
+          activeDrag = {
+            metricId: m.id,
+            card,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: config.items[m.id]?.x ?? 2,
+            origTop: config.items[m.id]?.y ?? 3
+          };
+          e.preventDefault();
+        });
+
+        stageEl.appendChild(card);
+      }
+
+      const headerEl = card.querySelector('.hud-header');
+      if (headerEl && !headerEl.querySelector('.rename-input')) {
+        headerEl.innerHTML = `
+          <span class="hud-label" data-label></span>
+          <button type="button" class="rename-btn" title="Renomear">✎</button>
+        `;
+        const labelEl = headerEl.querySelector('[data-label]');
+        if (labelEl) {
+          labelEl.textContent = displayLabel;
+          labelEl.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            startRename(card, m.id, displayLabel);
+          });
+        }
+        const renameBtn = headerEl.querySelector('.rename-btn');
+        if (renameBtn) {
+          renameBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            startRename(card, m.id, displayLabel);
+          });
+        }
+      }
+
+      if (!activeDrag || activeDrag.metricId !== m.id) {
+        card.style.left = (st.x ?? 2) + '%';
+        card.style.top = (st.y ?? 3) + '%';
+      }
+
+      const valEl = card.querySelector('[data-val]');
+      if (valEl) {
+        valEl.textContent = getMetricDisplay(m);
+      }
+    }
+
+    function renderStage() {
+      const activeIds = new Set(activeMetrics.map(m => m.id));
+      document.querySelectorAll('.hud-card').forEach(card => {
+        if (!activeIds.has(card.dataset.id)) {
+          card.remove();
+        }
+      });
+
+      activeMetrics.forEach((m, idx) => ensureStageCard(m, idx));
+    }
+
+    playerSelectEl.addEventListener('change', async () => {
+      config.player = playerSelectEl.value;
+      await persistLayout();
+      renderStage();
+    });
+
+    document.getElementById('btn-copy-obs').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(`${window.location.origin}/overlay.html`);
+      showToast('Link do OBS copiado!');
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', async () => {
+      activeMetrics.forEach((m, idx) => {
+        config.items[m.id] = {
+          ...(config.items[m.id] || {}),
+          x: 2 + ((idx % 4) * 18),
+          y: 3 + (Math.floor(idx / 4) * 15)
+        };
+      });
+      await persistLayout();
+      renderStage();
+      showToast('Posições resetadas');
+    });
+
+    async function loadSavedLayout() {
+      try {
+        const res = await fetch('/api/layout?t=' + Date.now());
+        if (res.status === 200) {
+          const data = await res.json();
+          if (data && data.items) config = data;
+        }
+      } catch (e) {}
+      playerSelectEl.value = config.player || '';
+    }
+
+    async function fetchStats() {
+      const dot = document.getElementById('conn-dot');
+      try {
+        const res = await fetch('/data/stream-stats.json?t=' + Date.now());
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        dot.classList.add('online');
+
+        latestPlayers = data.players || {};
+        const existing = Array.from(playerSelectEl.options).map(o => o.value);
+        Object.keys(latestPlayers).forEach(name => {
+          if (!existing.includes(name)) {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            playerSelectEl.appendChild(opt);
+          }
+        });
+        playerSelectEl.value = config.player || '';
+
+        activeMetrics = Array.isArray(data.metrics) ? data.metrics : [];
+        renderStage();
+      } catch (e) {
+        dot.classList.remove('online');
+      }
+    }
+
+    loadSavedLayout().then(() => {
+      setInterval(fetchStats, 1000);
+      fetchStats();
+    });
+  </script>
+</body>
+</html>

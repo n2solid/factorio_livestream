@@ -1,0 +1,4 @@
+factorio-overlay/data/
+factorio-overlay/public/data/
+*.bak
+*.tmp

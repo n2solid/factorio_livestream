@@ -1,0 +1,14 @@
+services:
+  overlay:
+    image: node:22-alpine
+    container_name: factorio-stream-overlay
+    working_dir: /app
+    command: node server.js
+    ports:
+      - "8085:80"
+    volumes:
+      - ./server.js:/app/server.js:ro
+      - ./public:/app/public:ro
+      - ./data:/app/data
+      - ~/.factorio/script-output:/factorio-output
+    restart: unless-stopped
