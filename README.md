@@ -25,6 +25,7 @@ chmod +x install.sh
 
 ### 2. Observações sobre outras distribuições Linux
 
+- Se o seu usuário ainda não estiver com o grupo docker ativo na sessão atual, o ./install.sh adiciona o usuário ao grupo e pede para reiniciar o computador (sudo reboot). Após reiniciar, rode ./install.sh novamente para copiar os arquivos e subir o container.
 - O script tenta instalar dependências automaticamente via `apt`, `dnf`, `pacman` ou `zypper`.
 - Se você usar uma distribuição diferente, um sistema imutável/atômico ou o gerenciador não for reconhecido automaticamente, instale o **Docker** (e o plugin/comando Compose, se aplicável) conforme a documentação da sua distro e execute `./install.sh` novamente.
 - Se o script adicionar seu usuário ao grupo `docker` pela primeira vez e der aviso de permissão no terminal atual, abra um novo terminal ou rode `newgrp docker` e execute `./install.sh` de novo.

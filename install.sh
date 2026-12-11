@@ -80,13 +80,25 @@ if command -v systemctl >/dev/null 2>&1; then
   sudo systemctl enable --now docker >/dev/null 2>&1 || true
 fi
 
-if id -nG "$USER" | grep -qvE '\bdocker\b'; then
+# 2. Etapa 1/2: Garantir grupo docker e exigir reinicialização antes de prosseguir
+ADDED_DOCKER_GROUP=0
+if ! id -nG "$USER" | grep -qE '\bdocker\b'; then
   echo "Adicionando $USER ao grupo docker..."
   sudo usermod -aG docker "$USER" || true
-  echo "AVISO: Se ocorrer permissão negada no Docker agora, feche e abra o terminal ou rode: newgrp docker"
+  ADDED_DOCKER_GROUP=1
 fi
 
-# 2. Localizar diretório base do Factorio
+if ! id -nG | grep -qE '\bdocker\b'; then
+  if [ "$ADDED_DOCKER_GROUP" -eq 1 ]; then
+    echo "O usuário '$USER' foi adicionado ao grupo 'docker', mas a sessão atual ainda não carregou essa permissão."
+  else
+    echo "O usuário '$USER' ainda não está com o grupo 'docker' ativo na sessão atual."
+  fi
+  echo "Reinicie o computador (sudo reboot) e execute ./install.sh novamente para concluir a instalação."
+  exit 0
+fi
+
+# 3. Etapa 2/2: Localizar diretório base do Factorio
 FACTORIO_BASE=""
 for candidate in \
   "$HOME/.factorio" \
@@ -116,11 +128,11 @@ SCRIPT_OUT_DEST="$FACTORIO_BASE/script-output"
 echo "Diretório Factorio: $FACTORIO_BASE"
 mkdir -p "$MOD_DEST" "$SCRIPT_OUT_DEST" "$OVERLAY_DEST/public" "$OVERLAY_DEST/data"
 
-# 3. Copiar mod
+# 4. Copiar mod
 cp -f "$REPO_DIR/mods/$MOD_FOLDER_NAME/control.lua" "$MOD_DEST/control.lua"
 cp -f "$REPO_DIR/mods/$MOD_FOLDER_NAME/info.json" "$MOD_DEST/info.json"
 
-# 4. Copiar overlay e ajustar caminho de script-output se necessário
+# 5. Copiar overlay e ajustar caminho de script-output se necessário
 cp -f "$REPO_DIR/factorio-overlay/docker-compose.yml" "$OVERLAY_DEST/docker-compose.yml"
 cp -f "$REPO_DIR/factorio-overlay/server.js" "$OVERLAY_DEST/server.js"
 cp -rf "$REPO_DIR/factorio-overlay/public/"* "$OVERLAY_DEST/public/"
@@ -129,7 +141,7 @@ if [ "$SCRIPT_OUT_DEST" != "$HOME/.factorio/script-output" ]; then
   sed -i "s|~/.factorio/script-output|$SCRIPT_OUT_DEST|g" "$OVERLAY_DEST/docker-compose.yml"
 fi
 
-# 5. Subir container
+# 6. Subir container
 cd "$OVERLAY_DEST"
 if docker compose version >/dev/null 2>&1; then
   docker compose up -d
